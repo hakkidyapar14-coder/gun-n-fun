@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Gun n Fun — GTA Tarzı Sandbox</title>
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<style>
+  body { margin:0; overflow:hidden; background:#0b0b0d; color:#ddd; font-family:Arial,Helvetica,sans-serif; }
+  #ui { position:absolute; left:12px; top:12px; z-index:40; background:rgba(0,0,0,0.55); padding:12px; border-radius:8px; width:360px; }
+  #ui h2{margin:0 0 6px 0;font-size:16px;color:#fff;}
+  #ui p{margin:6px 0;font-size:13px;color:#ddd;}
+  #shop{margin-top:8px;}
+  .weapon{display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,0.03);}
+  .weapon button{background:#1f8;border:0;padding:6px 8px;border-radius:6px;cursor:pointer;color:#002;font-weight:700;}
+  #status{position:absolute;right:12px;top:12px;z-index:40;background:rgba(0,0,0,0.45);padding:8px;border-radius:8px;font-family:monospace;color:#7fff7f;}
+  #log{position:absolute;left:12px;bottom:12px;z-index:40;max-width:60%;background:rgba(0,0,0,0.45);padding:8px;border-radius:8px;font-size:12px;color:#ffd;}
+  #mini{position:absolute;right:12px;bottom:12px;z-index:40;background:rgba(0,0,0,0.45);padding:8px;border-radius:8px;font-size:12px;color:#fff;}
+</style>
+</head>
+<body>
+  <div id="ui">
+    <h2>Gun n Fun — Shop & Controls</h2>
+    <p><strong>Kontroller</strong><br>
+      W A S D — hareket · Shift — koş · Space — zıpla · Mouse — bakış · Click — ateş · F — araca bin/çık · 1/2/3 — silah seç · C — kamera modu
+    </p>
+    <div id="shop">
+      <strong>Silah Dükkanı</strong>
+      <div class="weapon"><span>Pistol (1)</span><button data-weapon="pistol">Al</button></div>
+      <div class="weapon"><span>SMG (2)</span><button data-weapon="smg">Al</button></div>
+      <div class="weapon"><span>Rifle (3)</span><button data-weapon="rifle">Al</button></div>
+    </div>
+  </div>
+  <div id="status">FPS: --</div>
+  <div id="log">Log: Başlatılıyor...</div>
+  <div id="mini">Silah: <span id="curWeapon">None</span> · Arabada: <span id="inCar">Hayır</span></div>
+
+  <!-- Three.js r146 -->
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.146.0/examples/js/controls/PointerLockControls.js"></script>
+
+<script>
+(function(){
+  const logEl=document.getElementById('log');function uiLog(t){logEl.textContent='Log: '+t;console.log(t);}
+  uiLog('Başlatılıyor...');
+
+  const scene=new THREE.Scene();scene.background=new THREE.Color(0x0b0b10);
+  const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,0.1,2000);camera.position.set(0,2.2,8);
+  const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setSize(innerWidth,innerHeight);document.body.appendChild(renderer.domElement);
+
+  // Işıklar
+  const ambient=new THREE.AmbientLight(0xffffff,0.6);scene.add(ambient);
+  const sun=new THREE.DirectionalLight(0xffffff,1.2);sun.position.set(100,200,100);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+  const lamp=new THREE.PointLight(0xffeeaa,1,50);lamp.position.set(0,10,0);scene.add(lamp);
+  renderer.physicallyCorrectLights=true;renderer.outputEncoding=THREE.sRGBEncoding;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.2;
+
+  // Zemin
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(2000,2000),new THREE.MeshStandardMaterial({color:0x333333}));ground.rotation.x=-Math.PI/2;scene.add(ground);
+
+  // Player
+  const player=new THREE.Object3D();scene.add(player);
+  function createHuman(primary){const g=new THREE.Group();const torso=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.9,0.35),new THREE.MeshStandardMaterial({color:primary}));torso.position.y=0.9;g.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(0.18,16,12),new THREE.MeshStandardMaterial({color:0xffe0c0}));head.position.y=1.6;g.add(head);return g;}
+  const human=createHuman(0x2a9df4);player.add(human);
+
+  // Weapons
+  const weapons={pistol:new THREE.Mesh(new THREE.BoxGeometry(0.2,0.1,0.5),new THREE.MeshStandardMaterial({color:0x222222})),smg:new THREE.Mesh(new THREE.BoxGeometry(0.3,0.15,0.7),new THREE.MeshStandardMaterial({color:0x444444})),rifle:new THREE.Mesh(new THREE.BoxGeometry(0.5,0.2,1.2),new THREE.MeshStandardMaterial({color:0x666666}))};
+  for(let w in weapons){weapons[w].visible=false;weapons[w].position.set(0.3,1.0,-0.5);player.add(weapons[w]);}
+  let currentWeapon='pistol';weapons[currentWeapon].visible=true;document.getElementById('curWeapon').textContent='Pistol';
+
+  document.querySelectorAll('#shop button').forEach(btn=>btn.addEventListener('click',()=>{const w=btn.getAttribute('data-weapon');for(let k in weapons)weapons[k].visible=false;weapons[w].visible=true;currentWeapon=w;document.getElementById('curWeapon').textContent=w;}));
+
+  // Cars
+  function createCar(color){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.BoxGeometry(3,1,6),new THREE.MeshStandardMaterial({color:color}));body.position.y=0.6;g.add(body);g.userData={dir:new THREE.Vector3(0,0,-1),rot:0,driver:false};return g;}
+  const cars=[];const car=createCar(0xff4444);car.position.set(8,0,-8);scene.add(car);cars.push(car);
+
+  // NPCs
+  const npcs=[];for(let i=0;i<10;i++){const npc=createHuman(0xff6b6b);npc.position.set((Math.random()-0.5)*100,0,(Math.random()-0.5)*100);scene.add(npc);npcs.push(npc);}
+
+  // Controls
+  let controls=null;try{controls=new THREE.PointerLockControls(camera,renderer.domElement);document.addEventListener('click',()=>{if(!controls.isLocked)controls.lock();});}catch(e){}
+  const keys={};document.addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;});document.addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;});
+
+  // FPS
+  const fpsEl=document.getElementById('status');let lastTime=performance.now(),frames=0;
+
+  function animate(){requestAnimationFrame(animate);const now=performance.now();frames++;if(now-lastTime>=1000){fpsEl.textContent='FPS: '+frames;frames=0;lastTime=now;}
+    renderer.render(scene,camera);}
+  animate();
+
+})();
+</script>
+</body>
+</html>
